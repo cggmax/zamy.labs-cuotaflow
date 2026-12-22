@@ -1,0 +1,84 @@
+/* Zamy.Labs CuotaFlow — Frontend Scoped Styles */
+.zl-cf-widget {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border-radius: var(--zl-cf-radius, 8px);
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  font-family: inherit;
+}
+
+.zl-cf-preset-mercadopago {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+.zl-cf-preset-fintech_dark {
+  background: #0f172a;
+  border-color: #1e293b;
+  color: #f8fafc;
+}
+
+.zl-cf-preset-boutique_line {
+  background: transparent;
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.zl-cf-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: calc(var(--zl-cf-radius, 8px) - 2px);
+  border: 1px solid color-mix(in srgb, var(--zl-cf-accent, #0073e6) 28%, transparent);
+  background: #f8fafc;
+  color: var(--zl-cf-accent, #0073e6);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 150ms ease, background 150ms ease;
+}
+
+.zl-cf-preset-mercadopago .zl-cf-trigger,
+.zl-cf-preset-fintech_dark .zl-cf-trigger {
+  background: var(--zl-cf-accent, #009ee3);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.zl-cf-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  background: rgba(15, 23, 42, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.zl-cf-modal {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow: auto;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: calc(var(--zl-cf-radius, 8px) + 4px);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+
+.zl-cf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.zl-cf-zero-interest {
+  color: #15803d;
+  font-weight: 700;
+}
