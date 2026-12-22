@@ -1,7 +1,7 @@
 <?php
 /**
- * Cliente HTTP limpio para consultar la API oficial de Mercado Pago v1
- * de forma directa y segura desde el servidor WordPress (sin proxies externos ni Base64).
+ * Cliente HTTP oficial de CuotaFlow para consultar Mercado Pago API v1
+ * de forma directa desde WordPress (sin proxies externos ni Base64) con caché en Transients.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -12,17 +12,22 @@ class ZamyLabs_CF_MP_Client {
     const API_BASE = 'https://api.mercadopago.com/v1';
 
     /**
-     * Resuelve el Access Token configurado o lee el del plugin oficial de Mercado Pago.
+     * Resuelve el Access Token configurado o lee el del plugin oficial de Mercado Pago para WooCommerce.
      */
     public static function get_access_token(): string {
         $settings = zamylabs_cf_get_settings();
 
         if ( 'official_plugin' === $settings['auth_mode'] ) {
             $is_sandbox = ( 'sandbox' === $settings['environment'] );
-            $option_key = $is_sandbox ? '_mp_access_token_test' : '_mp_access_token_prod';
-            $official   = get_option( $option_key, '' );
-            if ( ! empty( $official ) ) {
-                return sanitize_text_field( (string) $official );
+            $candidates = $is_sandbox
+                ? array( '_mp_access_token_test', 'mp_access_token_test' )
+                : array( '_mp_access_token_prod', 'mp_access_token_prod' );
+
+            foreach ( $candidates as $option_key ) {
+                $official = get_option( $option_key, '' );
+                if ( ! empty( $official ) ) {
+                    return sanitize_text_field( (string) $official );
+                }
             }
         }
 
@@ -30,13 +35,13 @@ class ZamyLabs_CF_MP_Client {
     }
 
     /**
-     * Consulta medios de pago habilitados en la cuenta de Mercado Pago (con Transients cache).
+     * Consulta los medios de pago habilitados en la cuenta del comercio.
      */
     public static function get_payment_methods( bool $force_refresh = false ) {
         $cache_key = 'zamylabs_cf_payment_methods';
         if ( ! $force_refresh ) {
             $cached = get_transient( $cache_key );
-            if ( false !== $cached ) {
+            if ( false !== $cached && is_array( $cached ) ) {
                 return $cached;
             }
         }
@@ -46,21 +51,26 @@ class ZamyLabs_CF_MP_Client {
             return $response;
         }
 
+        // Filtrar solo medios activos
+        $active = array_values( array_filter( $response, function ( $pm ) {
+            return is_array( $pm ) && ( $pm['status'] ?? 'active' ) === 'active';
+        } ) );
+
         $settings = zamylabs_cf_get_settings();
         $ttl      = max( 1, absint( $settings['cache_hours'] ) ) * HOUR_IN_SECONDS;
-        set_transient( $cache_key, $response, $ttl );
+        set_transient( $cache_key, $active, $ttl );
 
-        return $response;
+        return $active;
     }
 
     /**
-     * Consulta bancos emisores habilitados para un medio de pago.
+     * Consulta los bancos emisores disponibles para una tarjeta.
      */
     public static function get_card_issuers( string $payment_method_id ) {
         $method    = sanitize_key( $payment_method_id );
         $cache_key = 'zamylabs_cf_issuers_' . $method;
         $cached    = get_transient( $cache_key );
-        if ( false !== $cached ) {
+        if ( false !== $cached && is_array( $cached ) ) {
             return $cached;
         }
 
@@ -76,7 +86,7 @@ class ZamyLabs_CF_MP_Client {
     }
 
     /**
-     * Consulta los planes de cuotas reales (payer_costs) para monto + tarjeta + banco.
+     * Consulta los planes reales de cuotas (payer_costs) para monto + medio + banco.
      */
     public static function get_installments( float $amount, string $payment_method_id, string $issuer_id = '' ) {
         $params = array(
@@ -90,7 +100,7 @@ class ZamyLabs_CF_MP_Client {
 
         $cache_key = 'zamylabs_cf_inst_' . md5( wp_json_encode( $params ) );
         $cached    = get_transient( $cache_key );
-        if ( false !== $cached ) {
+        if ( false !== $cached && is_array( $cached ) ) {
             return $cached;
         }
 
@@ -103,7 +113,7 @@ class ZamyLabs_CF_MP_Client {
     }
 
     /**
-     * Limpia toda la caché local de CuotaFlow.
+     * Elimina todos los Transients cacheados por CuotaFlow.
      */
     public static function flush_cache(): void {
         global $wpdb;
@@ -115,13 +125,17 @@ class ZamyLabs_CF_MP_Client {
     private static function request( string $endpoint, array $query_args = array() ) {
         $token = self::get_access_token();
         if ( empty( $token ) ) {
-            return new WP_Error( 'missing_token', 'Configurá el Access Token de Mercado Pago en Zamy.Labs → CuotaFlow.' );
+            return new WP_Error(
+                'missing_token',
+                'Configurá el Access Token de Mercado Pago en Zamy.Labs → CuotaFlow → Conexión MP.'
+            );
         }
 
         $url = add_query_arg( $query_args, self::API_BASE . $endpoint );
         $res = wp_remote_get( $url, array(
-            'timeout' => 12,
-            'headers' => array(
+            'timeout'   => 12,
+            'sslverify' => true,
+            'headers'   => array(
                 'Authorization' => 'Bearer ' . $token,
                 'Accept'        => 'application/json',
             ),
@@ -135,7 +149,8 @@ class ZamyLabs_CF_MP_Client {
         $body = json_decode( wp_remote_retrieve_body( $res ), true );
 
         if ( $code < 200 || $code >= 300 || ! is_array( $body ) ) {
-            return new WP_Error( 'mp_api_error', 'Mercado Pago devolvió código HTTP ' . $code );
+            $api_msg = is_array( $body ) && ! empty( $body['message'] ) ? ' (' . sanitize_text_field( (string) $body['message'] ) . ')' : '';
+            return new WP_Error( 'mp_api_error', 'Mercado Pago devolvió HTTP ' . $code . $api_msg );
         }
 
         return $body;
